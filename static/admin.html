@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin dashboard</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<header><nav><strong>Admin dashboard</strong><a href="/">Result portal</a></nav></header>
+<main class="wrap">
+<form id="login" class="card" hidden><h2>Admin login</h2><label>Username<input name="username" required></label><label>Password<input name="password" type="password" required></label><button>Log in</button></form>
+<p class="error" role="alert" style="position:sticky;top:0;background:var(--bg)"></p>
+<div id="dash" hidden><button id="logout">Log out</button>
+<section class="card"><h2>Classes</h2><form class="row" data-t="classes"><label>Class<input name="name" required></label><label>Section<input name="section" required></label><button>Add class</button></form><div class="scroll" id="classes"></div></section>
+<section class="card"><h2>Subjects</h2><form class="row" data-t="subjects"><label>Class<select name="class_id" required></select></label><label>Subject<input name="name" required></label><label>Max marks<input name="max" type="number" min="1" value="100" required></label><label>Pass marks<input name="pass" type="number" min="0" value="33" required></label><button>Add subject</button></form><div class="scroll" id="subjects"></div></section>
+<section class="card"><h2>Students</h2><form class="row" data-t="students" id="sform"><label>Roll number<input name="roll" required></label><label>Name<input name="name" required></label><label>Father's name<input name="father" required></label><label>Date of birth<input name="dob" type="date" required></label><label>Class<select name="class_id" required></select></label><button>Save student</button><button type="reset">Clear</button></form><div class="scroll" id="students"></div></section>
+<form class="card" id="marks" hidden></form>
+</div></main>
+<script>
+const $=s=>document.querySelector(s), esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+let D,edit=null;
+async function api(url,method='GET',body){
+ const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-Requested-With':'portal'},body:body&&JSON.stringify(body)});
+ const d=await r.json();if(r.status===401){$('#dash').hidden=true;$('#login').hidden=false}
+ $('.error').textContent=r.ok?'':d.error;if(!r.ok)throw d;return d}
+const btn=(a,id,t,c='')=>`<button type="button" class="${c}" data-a="${a}" data-id="${id}">${t}</button>`;
+const table=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</table>`;
+async function load(){
+ D=await api('/api/admin/data');$('#login').hidden=true;$('#dash').hidden=false;
+ const cn=id=>{const c=D.classes.find(c=>c.id==id);return esc(c.name+' - '+c.section)};
+ document.querySelectorAll('select').forEach(s=>{const v=s.value;s.innerHTML=D.classes.map(c=>`<option value="${c.id}">${cn(c.id)}</option>`).join('');if(v)s.value=v});
+ $('#classes').innerHTML=table(['Class','Results'],D.classes.map(c=>[cn(c.id),btn('pubclass',c.id,'Publish all')+' '+btn('unclass',c.id,'Unpublish all')+' '+btn('del-classes',c.id,'Delete','del')]));
+ $('#subjects').innerHTML=table(['Class','Subject','Max','Pass',''],D.subjects.map(s=>[cn(s.class_id),esc(s.name),s.max,s.pass,btn('del-subjects',s.id,'Delete','del')]));
+ $('#students').innerHTML=table(['Roll','Name','Class','Status','Actions'],D.students.map(s=>[esc(s.roll),esc(s.name),cn(s.class_id),s.published?'Published':'Draft',btn('marks',s.id,'Marks')+' '+btn('edit',s.id,'Edit')+' '+btn('pub',s.id,s.published?'Unpublish':'Publish')+' '+btn('del-students',s.id,'Delete','del')]))}
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
+ try{if(f.id==='login'){await api('/api/login','POST',d);f.reset()}
+ else if(f.id==='marks'){await api('/api/admin/marks/'+f.dataset.id,'PUT',d);f.hidden=true}
+ else{const isEdit=f.id==='sform'&&edit;await api(`/api/admin/${f.dataset.t}${isEdit?'/'+edit:''}`,isEdit?'PUT':'POST',d);if(isEdit)edit=null;f.reset()}
+ await load()}catch{}});
+$('#sform').onreset=()=>edit=null;
+$('#logout').onclick=async()=>{await api('/api/logout','POST');location.reload()};
+document.addEventListener('click',async e=>{const {a,id}=e.target.dataset;if(!a)return;const s=D.students.find(s=>s.id==id);
+ try{if(a==='edit'){edit=id;const f=$('#sform');for(const k of ['roll','name','father','dob','class_id'])f.elements[k].value=s[k];return f.scrollIntoView()}
+ if(a==='marks'){const f=$('#marks');f.dataset.id=id;f.hidden=false;f.innerHTML=`<h2>Marks for ${esc(s.name)}</h2>`+D.subjects.filter(b=>b.class_id==s.class_id).map(b=>`<label>${esc(b.name)} (out of ${b.max})<input type="number" step="0.5" min="0" max="${b.max}" name="${b.id}" value="${D.marks.find(m=>m.student_id==id&&m.subject_id==b.id)?.score??''}" required></label>`).join('')+'<button>Save marks</button>';return f.scrollIntoView()}
+ if(a.startsWith('del-')){if(!confirm('Delete this record permanently?'))return;await api(`/api/admin/${a.slice(4)}/${id}`,'DELETE');$('#marks').hidden=true}
+ else await api('/api/admin/publish','PUT',a==='pub'?{id,published:!s.published}:{class_id:id,published:a==='pubclass'});
+ await load()}catch{}});
+load().catch(()=>{});
+</script></body></html>

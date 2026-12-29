@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School Result Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Source+Sans+3:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css"></head><body>
+<header><nav>
+<svg class="logo" viewBox="0 0 48 54" role="img" aria-label="School logo"><path d="M2 3h44v28q0 14-22 22Q2 45 2 31z" fill="#e8a317"/><path d="M9 17q8-4 15 2 7-6 15-2v17q-8-3-15 2-7-5-15-2z" fill="#fff"/><path d="M24 19v17" stroke="#132a46" stroke-width="2"/></svg>
+<strong class="school"></strong><a href="/admin">Admin login</a></nav>
+<div class="hero"><h1>School Result Portal</h1><p>Welcome. Your hard work has a page of its own.<br>Academic session <b class="session"></b></p></div></header>
+<main class="wrap">
+<form id="search" class="card"><h2>Student result search</h2>
+<label>Roll number<input name="roll" required autocomplete="off"></label>
+<label>Date of birth<input name="dob" type="date" required></label>
+<button class="main">Check Result</button><p class="error" role="alert"></p></form>
+<section id="out" hidden><div id="sheet"></div>
+<div class="actions"><button id="pdf">Download PDF</button><button onclick="print()">Print marksheet</button><button id="close">Close result</button></div></section>
+</main>
+<footer><div><h3 class="school" style="color:#fff"></h3><p id="contact"></p><p>© 2026 School Result Portal</p></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+let roll='';
+fetch('/api/school').then(r=>r.json()).then(s=>{
+ document.querySelectorAll('.school').forEach(e=>e.textContent=s.name);
+ $('.session').textContent=s.session;$('#contact').textContent=`${s.address} | ${s.phone} | ${s.email}`});
+$('#search').onsubmit=async e=>{e.preventDefault();const msg=$('.error');msg.textContent='';$('#out').hidden=true;
+ try{const r=await fetch('/api/result',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'portal'},body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+ const d=await r.json();if(!r.ok)return msg.textContent=d.error;roll=d.roll;
+ const info=[['Student name',d.name],['Roll number',d.roll],['Class and section',d.cls+' - '+d.section],["Father's name",d.father],['School name',d.school.name],['Academic session',d.school.session]];
+ $('#sheet').innerHTML=`<h2>${esc(d.school.name)}</h2><h3>Statement of marks</h3><div class="info">${info.map(([k,v])=>`<div>${k}: <b>${esc(v)}</b></div>`).join('')}</div>
+ <div class="scroll"><table><tr><th>Subject</th><th>Maximum</th><th>Pass marks</th><th>Obtained</th></tr>${d.subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.max}</td><td>${s.pass}</td><td>${s.score}</td></tr>`).join('')}</table></div>
+ <div class="info" style="margin-top:16px"><div>Total marks: <b>${d.total}</b></div><div>Maximum marks: <b>${d.max}</b></div><div>Percentage: <b>${d.percentage}%</b></div><div>Grade: <b>${d.grade}</b></div><div>Result status: <b class="${d.status}">${d.status}</b></div></div>`;
+ $('#out').hidden=false;$('#out').scrollIntoView({behavior:'smooth'});
+ }catch{msg.textContent='Could not reach the server. Please try again.'}};
+$('#pdf').onclick=()=>window.html2pdf?html2pdf().set({margin:8,filename:`result-${roll}.pdf`,html2canvas:{scale:2},jsPDF:{format:'a4'}}).from($('#sheet')).save():print();
+$('#close').onclick=()=>{$('#out').hidden=true;$('#sheet').innerHTML='';$('#search').reset()};
+</script></body></html>
